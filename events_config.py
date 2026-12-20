@@ -114,7 +114,9 @@ CARD_PRIZES = bool(CATCH_PRIZE_SECRET)
 # The Shop opens with the code already typed in (?code=...).
 PARADOX_REDEEM_URL = os.environ.get("PARADOX_REDEEM_URL", "https://iwillrugu.com/paradox/#/shop")
 # Which card a code gives (GET ?prizePayload=..., same pick as the redeem) -- the post shows that card.
-PARADOX_PRIZE_CARD_API = os.environ.get("PARADOX_PRIZE_CARD_API", "https://iwillrugu.com/.netlify/functions/paradox-collection")
+# 2026-12-20: straight to the website on the VPS (api.iwillrugu.com serves the same path since 2026-11-16). Through the Netlify
+# forwarder a forwarder failure looked like a wrong secret (the 19:42Z check of 2026-12-20 never reached the VPS) and cost credits.
+PARADOX_PRIZE_CARD_API = os.environ.get("PARADOX_PRIZE_CARD_API", "https://api.iwillrugu.com/.netlify/functions/paradox-collection")
 
 RARITY_LABELS = {"common": "Common", "rare": "Rare", "epic": "Epic", "legendary": "Legendary"}
 

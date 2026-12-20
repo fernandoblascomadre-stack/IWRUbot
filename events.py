@@ -1951,9 +1951,18 @@ def _http_json(url: str, body: dict = None):
             return e.code, {}
 
 
-def _prize_secret_check() -> bool:
-    status, d = _http_json(f"{cfg.PARADOX_PRIZE_CARD_API}?prizeCheck={prize_code.check_code(cfg.CATCH_PRIZE_SECRET)}")
-    return status == 200 and d.get("valid") is True
+def _prize_secret_check() -> str:
+    """2026-12-20: "ok", "mismatch" (the website answered and says the secret is different) or "unreachable" (no answer, an
+    error status, or a reply without the fields). Before, any failure counted as a wrong secret and the Owner got a false alarm."""
+    try:
+        status, d = _http_json(f"{cfg.PARADOX_PRIZE_CARD_API}?prizeCheck={prize_code.check_code(cfg.CATCH_PRIZE_SECRET)}")
+    except Exception:
+        return "unreachable"
+    if status != 200 or not isinstance(d, dict) or d.get("ok") is not True:
+        return "unreachable"
+    if d.get("valid") is True:
+        return "ok"
+    return "mismatch" if d.get("configured") is True and d.get("valid") is False else "unreachable"
 
 
 def _register_legacy_codes() -> tuple:
@@ -1978,17 +1987,22 @@ async def prize_secret_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     if not cfg.CARD_PRIZES:
         return
     try:
-        ok = await asyncio.to_thread(_prize_secret_check)
+        res = await asyncio.to_thread(_prize_secret_check)
     except Exception as e:
         print(f"[prize] secret check failed to run: {e}", flush=True)
         return
-    if not ok:
+    if res == "unreachable":   # 2026-12-20: the website did not answer: try again soon, no alarm (it is not a secret problem)
+        print("[prize] secret check: the website did not answer; retrying in 10 min", flush=True)
+        if not context.job_queue.get_jobs_by_name("prize_retry"):   # one retry chain at a time
+            context.job_queue.run_once(prize_secret_job, when=600, name="prize_retry")
+        return
+    if res == "mismatch":
         print("[prize] CATCH_PRIZE_SECRET does NOT match the website: prize codes can't be redeemed", flush=True)
         if db.get_config("prize_secret_alert") != "sent":
             try:
                 await context.bot.send_message(
                     chat_id=cfg.BOT_OWNER_ID,
-                    text="⚠️ Catch Event: CATCH_PRIZE_SECRET on the bot (Render) is not the same as on the website (Netlify). "
+                    text="⚠️ Catch Event: CATCH_PRIZE_SECRET on the bot (Render) is not the same as on the website (VPS, api.iwillrugu.com). "
                          "The card codes the bot sends will be rejected. Set the same value on both.",
                 )
                 db.set_config("prize_secret_alert", "sent")
