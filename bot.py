@@ -100,6 +100,11 @@ RANDOM_CHANCE   = 0.11  # +15% (was 0.096) (x2 between 2-5am)
 CHATTINESS = 0.9
 
 
+# 2026-12-25 (Fernando): the cat's own spontaneous lines (bored_cat_job) were drowned by the fixed posts after three
+# cuts in a row (50% -> 35% -> 32%). About 12 a day instead of 6; not scaled by CHATTINESS. Everything else unchanged.
+BORED_CHANCE = 0.65
+
+
 def _speaks(p: float) -> bool:
     return random.random() < p * CHATTINESS
 
@@ -5585,7 +5590,7 @@ async def bored_cat_job(context: ContextTypes.DEFAULT_TYPE):
         bias = MOOD_BIAS[mood]
         # speaks up on its own with some probability, regardless of whether the chat is active
         for chat_id in list(_known_chats.keys()):
-            if _speaks(min(0.352 * bias["speak_mult"], 0.9)):  # 50% base, -12% then -20% relative, then x CHATTINESS
+            if random.random() < min(BORED_CHANCE * bias["speak_mult"], 0.95):
                 try:
                     eligible = [
                         (uid, udata) for uid, udata in _known_users.items()
